@@ -75,6 +75,7 @@ void main() {
         'Radial Gauge',
         'Match Time',
         'Large Text Display',
+        'Pitcher',
       ]),
     );
 
@@ -113,6 +114,7 @@ void main() {
         'Radial Gauge',
         'Match Time',
         'Large Text Display',
+        'Pitcher',
       ]),
     );
 

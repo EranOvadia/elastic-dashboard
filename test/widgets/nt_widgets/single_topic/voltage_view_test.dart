@@ -73,6 +73,7 @@ void main() {
         'Radial Gauge',
         'Match Time',
         'Large Text Display',
+        'Pitcher',
       ]),
     );
 
