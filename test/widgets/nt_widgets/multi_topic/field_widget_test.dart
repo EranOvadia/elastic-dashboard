@@ -150,6 +150,127 @@ void main() {
     expect(fieldWidgetModel.toJson(), fieldWidgetJson);
   });
 
+  test('Crop to field is on unless turned off', () {
+    Map<String, dynamic> oldLayout = Map.of(fieldWidgetJson)
+      ..remove('crop_to_field');
+    FieldWidgetModel fromOldLayout = NTWidgetRegistry.buildNTModelFromJson(
+      ntConnection,
+      preferences,
+      'Field',
+      oldLayout,
+    ) as FieldWidgetModel;
+    expect(fromOldLayout.cropToField, isTrue);
+    // Saving it again gives the same layout, so nothing looks changed
+    expect(fromOldLayout.toJson(), oldLayout);
+
+    FieldWidgetModel turnedOff = NTWidgetRegistry.buildNTModelFromJson(
+      ntConnection,
+      preferences,
+      'Field',
+      {...fieldWidgetJson, 'crop_to_field': false},
+    ) as FieldWidgetModel;
+    expect(turnedOff.cropToField, isFalse);
+    expect(turnedOff.toJson()['crop_to_field'], isFalse);
+  });
+
+  group('Cropped field', () {
+    // Rebuilt: the field is 2854 x 1396 px of a 3901 x 1583 px image,
+    // starting at (524, 94).
+    const Size widgetSize = Size(600, 300);
+
+    Future<FieldWidgetModel> pumpField(
+      WidgetTester tester, {
+      required bool crop,
+    }) async {
+      final NTConnection robotOnly = createMockOnlineNT4(
+        virtualTopics: [
+          NT4Topic(
+            name: 'Test/Field/Robot',
+            type: NT4Type.array(NT4Type.double()),
+            properties: {},
+          ),
+        ],
+        // Blue Wall origin: the corner of the field
+        virtualValues: {
+          'Test/Field/Robot': [0.0, 0.0, 0.0],
+        },
+      );
+      final model = NTWidgetRegistry.buildNTModelFromJson(
+        robotOnly,
+        preferences,
+        'Field',
+        {
+          ...fieldWidgetJson,
+          'coordinate_system': 'wall_blue',
+          'field_rotation': 0.0,
+          'crop_to_field': crop,
+        },
+      ) as FieldWidgetModel;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox.fromSize(
+                size: widgetSize,
+                child: ChangeNotifierProvider<NTWidgetModel>.value(
+                  value: model,
+                  child: const FieldWidget(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return model;
+    }
+
+    final croppedImage = find.ancestor(
+      of: find.byType(Image),
+      matching: find.byType(Positioned),
+    );
+
+    testWidgets('shows only the field, filling the widget', (tester) async {
+      final model = await pumpField(tester, crop: true);
+      final Rect area = Rect.fromPoints(
+        model.field.topLeftCorner,
+        model.field.bottomRightCorner,
+      );
+
+      // Field is wider than 2:1, so it fills the widget's width
+      final double scale = widgetSize.width / area.width;
+      final Rect box = tester.getRect(
+        find.ancestor(of: croppedImage, matching: find.byType(Stack)).first,
+      );
+      expect(box.width, closeTo(widgetSize.width, 0.01));
+      expect(box.height, closeTo(area.height * scale, 0.01));
+
+      // The image is moved so the field's corner is the box's corner
+      final Positioned image = tester.widget(croppedImage);
+      expect(image.left, closeTo(-area.left * scale, 0.01));
+      expect(image.top, closeTo(-area.top * scale, 0.01));
+
+      // A robot at the field corner is drawn on the corner of the crop
+      // (the blue wall is on the right in Blue Wall coordinates)
+      final Offset robot = tester.getCenter(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint && widget.painter is TrianglePainter,
+        ),
+      );
+      expect(robot.dx, closeTo(box.right, 2));
+      expect(robot.dy, closeTo(box.top, 2));
+    });
+
+    testWidgets('can be turned off to show the whole image', (tester) async {
+      await pumpField(tester, crop: false);
+
+      expect(croppedImage, findsNothing);
+      expect(find.byType(Image), findsOneWidget);
+    });
+  });
+
   group('Field widget with', () {
     final fieldObject = find.byWidgetPredicate(
       (widget) => widget is CustomPaint && widget.painter is TrianglePainter,

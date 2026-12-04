@@ -140,6 +140,17 @@ class FieldWidgetModel extends MultiTopicNTWidgetModel {
 
   bool get showRobotOutsideWidget => _showRobotOutsideWidget;
 
+  /// Whether to show only the field itself, without the area around it
+  /// that the field image includes (driver stations, margins).
+  bool _cropToField = true;
+
+  bool get cropToField => _cropToField;
+
+  set cropToField(bool value) {
+    _cropToField = value;
+    refresh();
+  }
+
   double get otherObjectSize => _otherObjectSize;
 
   double get trajectoryPointSize => _trajectoryPointSize;
@@ -330,6 +341,7 @@ class FieldWidgetModel extends MultiTopicNTWidgetModel {
     this._robotColor = Colors.red,
     this._trajectoryColor = Colors.white,
     this._showRobotOutsideWidget = true,
+    this._cropToField = true,
     super.period,
   }) : _selectedCoordinateSystem = coordinateSystem,
        super() {
@@ -374,6 +386,8 @@ class FieldWidgetModel extends MultiTopicNTWidgetModel {
 
     _showRobotOutsideWidget =
         tryCast(jsonData['show_robot_outside_widget']) ?? true;
+
+    _cropToField = tryCast(jsonData['crop_to_field']) ?? true;
 
     if (!FieldImages.hasField(_fieldGame)) {
       _fieldGame = _defaultGame;
@@ -448,6 +462,9 @@ class FieldWidgetModel extends MultiTopicNTWidgetModel {
     'robot_color': robotColor.toARGB32(),
     'trajectory_color': trajectoryColor.toARGB32(),
     'show_robot_outside_widget': showRobotOutsideWidget,
+    // Only saved when off, so layouts from before this setting existed
+    // (where it's on) don't look changed.
+    if (!cropToField) 'crop_to_field': false,
   };
 
   @override
@@ -697,6 +714,24 @@ class FieldWidgetModel extends MultiTopicNTWidgetModel {
             onToggle: (value) => showRobotOutsideWidget = value,
             initialValue: showRobotOutsideWidget,
             label: 'Show Robot Outside Widget',
+          ),
+        ),
+      ],
+    ),
+    const SizedBox(height: 5),
+    Row(
+      children: [
+        Tooltip(
+          waitDuration: const Duration(milliseconds: 100),
+          message: 'If turned on, only the field itself is shown, without the area around it in the field image (driver stations and margins).',
+          child: Icon(Icons.help),
+        ),
+        const SizedBox(width: 5),
+        Expanded(
+          child: DialogToggleSwitch(
+            onToggle: (value) => cropToField = value,
+            initialValue: cropToField,
+            label: 'Crop to Field',
           ),
         ),
       ],

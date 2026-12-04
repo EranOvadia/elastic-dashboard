@@ -309,6 +309,52 @@ class FieldWidget extends NTWidget {
     );
   }
 
+  /// The field itself inside the field image (in image pixels), when the
+  /// widget is cropped to the field.
+  static Rect? _croppedArea(FieldWidgetModel model) {
+    if (!model.cropToField) return null;
+    final Rect area = Rect.fromPoints(
+      model.field.topLeftCorner,
+      model.field.bottomRightCorner,
+    );
+    return area.isEmpty ? null : area;
+  }
+
+  /// Draws the field image so its field area fills [fittedSizes]'
+  /// destination, centered, with the rest of the image cut off.
+  Widget _buildFieldImage(
+    FieldWidgetModel model,
+    FittedSizes fittedSizes,
+    double scaleReduction,
+  ) {
+    final Rect? area = _croppedArea(model);
+    final Size? imageSize = model.field.fieldImageSize;
+    if (area == null || imageSize == null || scaleReduction == 0) {
+      return model.field.fieldImage;
+    }
+
+    return Center(
+      child: SizedBox.fromSize(
+        size: fittedSizes.destination,
+        child: Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            Positioned(
+              left: -area.left * scaleReduction,
+              top: -area.top * scaleReduction,
+              width: imageSize.width * scaleReduction,
+              height: imageSize.height * scaleReduction,
+              child: Image(
+                image: model.field.fieldImage.image,
+                fit: BoxFit.fill,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     FieldWidgetModel model = cast(context.watch<NTWidgetModel>());
@@ -322,16 +368,17 @@ class FieldWidget extends NTWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         Size size = Size(constraints.maxWidth, constraints.maxHeight);
+        // What gets fitted into the widget: just the field, or the whole image
+        final Size? shownSize =
+            _croppedArea(model)?.size ?? model.field.fieldImageSize;
         FittedSizes fittedSizes = applyBoxFit(
           BoxFit.contain,
-          model.field.fieldImageSize ?? const Size(0, 0),
+          shownSize ?? const Size(0, 0),
           size,
         );
         FittedSizes rotatedFittedSizes = applyBoxFit(
           BoxFit.contain,
-          model.field.fieldImageSize?.rotateBy(
-                -radians(model.fieldRotation),
-              ) ??
+          shownSize?.rotateBy(-radians(model.fieldRotation)) ??
               const Size(0, 0),
           size,
         );
@@ -408,7 +455,11 @@ class FieldWidget extends NTWidget {
                           SizedBox(
                             height: constraints.maxHeight,
                             width: constraints.maxWidth,
-                            child: model.field.fieldImage,
+                            child: _buildFieldImage(
+                              model,
+                              fittedSizes,
+                              scaleReduction,
+                            ),
                           ),
                           for (List<Offset> points in trajectoryPoints)
                             CustomPaint(
