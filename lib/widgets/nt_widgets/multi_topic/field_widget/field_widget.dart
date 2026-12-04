@@ -192,10 +192,7 @@ class FieldWidget extends NTWidget {
     required Size size,
     required double scaleReduction,
     required Offset fieldCenter,
-    required double rotatedScaleReduction,
     required BoxConstraints constraints,
-    required FittedSizes fittedSizes,
-    required Offset fittedCenter,
     required TransformationController controller,
   }) {
     final FieldObject robotObject = model.getRobotObject();
@@ -211,14 +208,9 @@ class FieldWidget extends NTWidget {
       ),
     );
 
+    // Same rotation about the widget's center as the field layer
     Matrix4 innerTransform = Matrix4.identity()
       ..translateByDouble(size.width / 2, size.height / 2, 0, 1)
-      ..scaleByDouble(
-        rotatedScaleReduction / scaleReduction,
-        rotatedScaleReduction / scaleReduction,
-        rotatedScaleReduction / scaleReduction,
-        1,
-      )
       ..rotateZ(radians(model.fieldRotation))
       ..translateByDouble(-size.width / 2, -size.height / 2, 0, 1);
 
@@ -288,23 +280,20 @@ class FieldWidget extends NTWidget {
       );
     }
 
-    return Transform.scale(
-      scale: rotatedScaleReduction / scaleReduction,
-      child: Transform.rotate(
-        angle: radians(model.fieldRotation),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            SizedBox(
-              height: constraints.maxHeight,
-              width: constraints.maxWidth,
-            ),
-            if (indicator == null || model.showRobotOutsideWidget)
-              robot
-            else
-              indicator,
-          ],
-        ),
+    return Transform.rotate(
+      angle: radians(model.fieldRotation),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          SizedBox(
+            height: constraints.maxHeight,
+            width: constraints.maxWidth,
+          ),
+          if (indicator == null || model.showRobotOutsideWidget)
+            robot
+          else
+            indicator,
+        ],
       ),
     );
   }
@@ -320,39 +309,46 @@ class FieldWidget extends NTWidget {
     return area.isEmpty ? null : area;
   }
 
-  /// Draws the field image so its field area fills [fittedSizes]'
-  /// destination, centered, with the rest of the image cut off.
-  Widget _buildFieldImage(
-    FieldWidgetModel model,
-    FittedSizes fittedSizes,
-    double scaleReduction,
-  ) {
+  /// Draws the field image to fill a box of exactly the shown area's size at
+  /// [scale]. When cropping, the image is moved so the field's corner is the
+  /// box's corner and the rest of the image is cut off.
+  Widget _buildFieldImage(FieldWidgetModel model, double scale) {
     final Rect? area = _croppedArea(model);
     final Size? imageSize = model.field.fieldImageSize;
-    if (area == null || imageSize == null || scaleReduction == 0) {
+    if (area == null || imageSize == null || scale == 0) {
       return model.field.fieldImage;
     }
 
-    return Center(
-      child: SizedBox.fromSize(
-        size: fittedSizes.destination,
-        child: Stack(
-          clipBehavior: Clip.hardEdge,
-          children: [
-            Positioned(
-              left: -area.left * scaleReduction,
-              top: -area.top * scaleReduction,
-              width: imageSize.width * scaleReduction,
-              height: imageSize.height * scaleReduction,
-              child: Image(
-                image: model.field.fieldImage.image,
-                fit: BoxFit.fill,
-              ),
-            ),
-          ],
+    return Stack(
+      clipBehavior: Clip.hardEdge,
+      children: [
+        Positioned(
+          left: -area.left * scale,
+          top: -area.top * scale,
+          width: imageSize.width * scale,
+          height: imageSize.height * scale,
+          child: Image(
+            image: model.field.fieldImage.image,
+            fit: BoxFit.fill,
+          ),
         ),
-      ),
+      ],
     );
+  }
+
+  /// The one scale (screen pixels per image pixel) everything on the field
+  /// is drawn with: the largest that fits the shown area, after rotation,
+  /// inside [size].
+  static double _fitScale(Size? shownSize, Size size, double rotation) {
+    if (shownSize == null || shownSize.isEmpty) return 0;
+
+    final Size rotated = shownSize.rotateBy(rotation);
+    final double scale = min(
+      size.width / rotated.width,
+      size.height / rotated.height,
+    );
+
+    return scale.isFinite ? scale : 0;
   }
 
   @override
@@ -371,31 +367,17 @@ class FieldWidget extends NTWidget {
         // What gets fitted into the widget: just the field, or the whole image
         final Size? shownSize =
             _croppedArea(model)?.size ?? model.field.fieldImageSize;
-        FittedSizes fittedSizes = applyBoxFit(
-          BoxFit.contain,
-          shownSize ?? const Size(0, 0),
+        // One scale for the image, robot, objects and trajectories, so they
+        // all resize together
+        final double scaleReduction = _fitScale(
+          shownSize,
           size,
+          -radians(model.fieldRotation),
         );
-        FittedSizes rotatedFittedSizes = applyBoxFit(
-          BoxFit.contain,
-          shownSize?.rotateBy(-radians(model.fieldRotation)) ??
-              const Size(0, 0),
-          size,
-        );
-        double scaleReduction =
-            (fittedSizes.destination.width / fittedSizes.source.width);
-        double rotatedScaleReduction =
-            (rotatedFittedSizes.destination.width /
-            rotatedFittedSizes.source.width);
+        // The field's box before rotation; after rotation it fits [size]
+        final Size displaySize = (shownSize ?? Size.zero) * scaleReduction;
 
-        if (scaleReduction.isNaN) {
-          scaleReduction = 0;
-        }
-        if (rotatedScaleReduction.isNaN) {
-          rotatedScaleReduction = 0;
-        }
-
-        Offset fittedCenter = fittedSizes.destination.toOffset / 2;
+        Offset displayCenter = displaySize.toOffset / 2;
         Offset fieldCenter = model.field.center;
 
         model.widgetSize = size;
@@ -432,6 +414,9 @@ class FieldWidget extends NTWidget {
               trackpadScrollCausesScale: true,
               child: ListenableBuilder(
                 listenable: Listenable.merge(listeners),
+                // The image doesn't change with NT updates, so it's built
+                // once per layout instead of on every update
+                child: _buildFieldImage(model, scaleReduction),
                 builder: (context, child) {
                   List<List<Offset>> trajectoryPoints = _getTrajectoryPoints(
                     model: model,
@@ -445,37 +430,40 @@ class FieldWidget extends NTWidget {
                     scaleReduction: scaleReduction,
                   );
 
-                  return Transform.scale(
-                    scale: rotatedScaleReduction / scaleReduction,
+                  // The field's box is laid out at its real size and then
+                  // rotated about the widget's center. Unrotated it can be
+                  // bigger than the widget (e.g. at 90 degrees), so it's
+                  // allowed to overflow until the rotation brings it back in.
+                  return OverflowBox(
+                    minWidth: 0,
+                    minHeight: 0,
+                    maxWidth: double.infinity,
+                    maxHeight: double.infinity,
                     child: Transform.rotate(
                       angle: radians(model.fieldRotation),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          SizedBox(
-                            height: constraints.maxHeight,
-                            width: constraints.maxWidth,
-                            child: _buildFieldImage(
-                              model,
-                              fittedSizes,
-                              scaleReduction,
-                            ),
-                          ),
-                          for (List<Offset> points in trajectoryPoints)
-                            CustomPaint(
-                              size: fittedSizes.destination,
-                              painter: TrajectoryPainter(
-                                center: fittedCenter,
-                                color: model.trajectoryColor,
-                                points: points,
-                                strokeWidth:
-                                    model.trajectoryPointSize *
-                                    model.field.pixelsPerMeterHorizontal *
-                                    scaleReduction,
+                      child: SizedBox.fromSize(
+                        size: displaySize,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          clipBehavior: Clip.none,
+                          children: [
+                            SizedBox.fromSize(size: displaySize, child: child),
+                            for (List<Offset> points in trajectoryPoints)
+                              CustomPaint(
+                                size: displaySize,
+                                painter: TrajectoryPainter(
+                                  center: displayCenter,
+                                  color: model.trajectoryColor,
+                                  points: points,
+                                  strokeWidth:
+                                      model.trajectoryPointSize *
+                                      model.field.pixelsPerMeterHorizontal *
+                                      scaleReduction,
+                                ),
                               ),
-                            ),
-                          ...otherObjects,
-                        ],
+                            ...otherObjects,
+                          ],
+                        ),
                       ),
                     ),
                   );
@@ -498,10 +486,7 @@ class FieldWidget extends NTWidget {
                     size: size,
                     scaleReduction: scaleReduction,
                     fieldCenter: fieldCenter,
-                    rotatedScaleReduction: rotatedScaleReduction,
                     constraints: constraints,
-                    fittedSizes: fittedSizes,
-                    fittedCenter: fittedCenter,
                     controller: model.transformController,
                   ),
                 ),
