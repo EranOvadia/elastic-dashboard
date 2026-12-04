@@ -68,6 +68,7 @@ class Defaults {
 
 class PrefKeys {
   static String layout = 'layout';
+  static String purpleLogExePath = 'purplelog_exe_path';
   static String ipAddress = 'ip_address';
   static String ipAddressMode = 'ip_address_mode';
   static String ntTargetServer = 'nt_target_server';

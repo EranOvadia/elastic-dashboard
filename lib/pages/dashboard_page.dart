@@ -22,6 +22,7 @@ import 'package:elastic_dashboard/pages/dashboard/dashboard_page_notifications.d
 import 'package:elastic_dashboard/pages/dashboard/dashboard_page_settings.dart';
 import 'package:elastic_dashboard/pages/dashboard/dashboard_page_tabs.dart';
 import 'package:elastic_dashboard/pages/dashboard/dashboard_page_window.dart';
+import 'package:elastic_dashboard/pages/purplelog/purplelog_page.dart';
 import 'package:elastic_dashboard/services/app_distributor.dart';
 import 'package:elastic_dashboard/services/elastic_layout_downloader.dart';
 import 'package:elastic_dashboard/services/elasticlib_listener.dart';
@@ -524,6 +525,23 @@ class _DashboardPageState extends State<DashboardPage>
   SharedPreferences get preferences => widget.model.preferences;
   DashboardPageViewModel get model => widget.model;
 
+  /// Whether the purpleLog page is showing instead of the dashboard.
+  bool _showPurpleLog = false;
+
+  /// The purpleLog page is only built once it's first opened, then kept.
+  bool _purpleLogOpened = false;
+
+  void _togglePurpleLog() {
+    setState(() {
+      _showPurpleLog = !_showPurpleLog;
+      _purpleLogOpened = true;
+      if (_showPurpleLog) model.addWidgetDialogVisible = false;
+    });
+    // Dashboard shortcuts (Ctrl+S, Ctrl+arrows...) shouldn't fire while
+    // typing in purpleLog.
+    hotKeyManager.enabled = !_showPurpleLog;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -558,6 +576,7 @@ class _DashboardPageState extends State<DashboardPage>
 
   @override
   Future<void> closeWindow() async {
+    await shutdownPurpleLog();
     await model.saveWindowPosition();
     await windowManager.destroy();
     exit(0);
@@ -996,10 +1015,24 @@ class _DashboardPageState extends State<DashboardPage>
         MenuItemButton(
           style: menuButtonStyle,
           leadingIcon: const Icon(Icons.add),
-          onPressed: !layoutLocked
+          onPressed: !layoutLocked && !_showPurpleLog
               ? () => model.displayAddWidgetDialog()
               : null,
           child: const Text('Add Widget'),
+        ),
+        const VerticalDivider(width: 4),
+        // purpleLog page / back to the dashboard
+        MenuItemButton(
+          style: menuButtonStyle.copyWith(
+            backgroundColor: const WidgetStatePropertyAll(purpleLogPurple),
+            foregroundColor: const WidgetStatePropertyAll(Colors.white),
+            iconColor: const WidgetStatePropertyAll(Colors.white),
+          ),
+          leadingIcon: Icon(
+            _showPurpleLog ? Icons.dashboard_outlined : Icons.receipt_long,
+          ),
+          onPressed: _togglePurpleLog,
+          child: Text(_showPurpleLog ? 'Dashboard' : 'purpleLog'),
         ),
         if (layoutLocked) ...[
           const VerticalDivider(width: 4),
@@ -1061,111 +1094,124 @@ class _DashboardPageState extends State<DashboardPage>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // Main dashboard page
+            // Main dashboard page, or the purpleLog page
             Expanded(
-              child: Stack(
+              child: IndexedStack(
+                index: _showPurpleLog ? 1 : 0,
+                sizing: StackFit.expand,
                 children: [
-                  EditableTabBar(
-                    preferences: preferences,
-                    gridDpiOverride: preferences.getDouble(
-                      PrefKeys.gridDpiOverride,
-                    ),
-                    updateButton: updateButton,
-                    currentIndex: model.currentTabIndex,
-                    onTabMoveLeft: model.moveTabLeft,
-                    onTabMoveRight: model.moveTabRight,
-                    onTabRename: (index, newData) =>
-                        setState(() => model.tabData[index] = newData),
-                    onTabCreate: () {
-                      String tabName = 'Tab ${model.tabData.length + 1}';
-                      setState(() {
-                        model.tabData.add(
-                          TabData(
-                            name: tabName,
-                            tabGrid: TabGridModel(
-                              ntConnection: model.ntConnection,
-                              preferences: model.preferences,
-                              onAddWidgetPressed: model.displayAddWidgetDialog,
-                            ),
-                          ),
-                        );
-                      });
-                    },
-                    onTabDestroy: (index) {
-                      if (model.tabData.length <= 1) {
-                        return;
-                      }
-
-                      TabData tabToRemove = model.tabData[index];
-
-                      model.showTabCloseConfirmation(
-                        context,
-                        tabToRemove.name,
-                        () {
-                          int indexToSwitch = model.currentTabIndex;
-
-                          if (indexToSwitch == model.tabData.length - 1) {
-                            indexToSwitch--;
+                  Stack(
+                    children: [
+                      EditableTabBar(
+                        preferences: preferences,
+                        gridDpiOverride: preferences.getDouble(
+                          PrefKeys.gridDpiOverride,
+                        ),
+                        updateButton: updateButton,
+                        currentIndex: model.currentTabIndex,
+                        onTabMoveLeft: model.moveTabLeft,
+                        onTabMoveRight: model.moveTabRight,
+                        onTabRename: (index, newData) =>
+                            setState(() => model.tabData[index] = newData),
+                        onTabCreate: () {
+                          String tabName = 'Tab ${model.tabData.length + 1}';
+                          setState(() {
+                            model.tabData.add(
+                              TabData(
+                                name: tabName,
+                                tabGrid: TabGridModel(
+                                  ntConnection: model.ntConnection,
+                                  preferences: model.preferences,
+                                  onAddWidgetPressed:
+                                      model.displayAddWidgetDialog,
+                                ),
+                              ),
+                            );
+                          });
+                        },
+                        onTabDestroy: (index) {
+                          if (model.tabData.length <= 1) {
+                            return;
                           }
 
-                          tabToRemove.tabGrid.onDestroy();
-                          tabToRemove.tabGrid.dispose();
+                          TabData tabToRemove = model.tabData[index];
 
-                          setState(() => model.tabData.remove(tabToRemove));
-                          model.switchToTab(indexToSwitch);
+                          model.showTabCloseConfirmation(
+                            context,
+                            tabToRemove.name,
+                            () {
+                              int indexToSwitch = model.currentTabIndex;
+
+                              if (indexToSwitch == model.tabData.length - 1) {
+                                indexToSwitch--;
+                              }
+
+                              tabToRemove.tabGrid.onDestroy();
+                              tabToRemove.tabGrid.dispose();
+
+                              setState(() => model.tabData.remove(tabToRemove));
+                              model.switchToTab(indexToSwitch);
+                            },
+                          );
                         },
-                      );
-                    },
-                    onTabChanged: model.switchToTab,
-                    onTabDuplicate: (index) {
-                      setState(() {
-                        Map<String, dynamic> tabJson = model
-                            .tabData[index]
-                            .tabGrid
-                            .toJson();
-                        TabGridModel newGrid = TabGridModel.fromJson(
+                        onTabChanged: model.switchToTab,
+                        onTabDuplicate: (index) {
+                          setState(() {
+                            Map<String, dynamic> tabJson = model
+                                .tabData[index]
+                                .tabGrid
+                                .toJson();
+                            TabGridModel newGrid = TabGridModel.fromJson(
+                              ntConnection: model.ntConnection,
+                              preferences: preferences,
+                              jsonData: tabJson,
+                              onAddWidgetPressed: model.displayAddWidgetDialog,
+                              onJsonLoadingWarning:
+                                  model.showJsonLoadingWarning,
+                            );
+                            model.tabData.insert(
+                              index + 1,
+                              TabData(
+                                name: '${model.tabData[index].name} (Copy)',
+                                tabGrid: newGrid,
+                              ),
+                            );
+                          });
+                        },
+                        tabData: model.tabData,
+                      ),
+                      if (model.addWidgetDialogVisible)
+                        AddWidgetDialog(
                           ntConnection: model.ntConnection,
-                          preferences: preferences,
-                          jsonData: tabJson,
-                          onAddWidgetPressed: model.displayAddWidgetDialog,
-                          onJsonLoadingWarning: model.showJsonLoadingWarning,
-                        );
-                        model.tabData.insert(
-                          index + 1,
-                          TabData(
-                            name: '${model.tabData[index].name} (Copy)',
-                            tabGrid: newGrid,
+                          preferences: model.preferences,
+                          grid: model.tabData[model.currentTabIndex].tabGrid,
+                          gridIndex: model.currentTabIndex,
+                          onNTDragUpdate: (globalPosition, widget) {
+                            model.tabData[model.currentTabIndex].tabGrid
+                                .addDragInWidget(widget, globalPosition);
+                          },
+                          onNTDragEnd: (widget) {
+                            model.tabData[model.currentTabIndex].tabGrid
+                                .placeDragInWidget(widget);
+                          },
+                          onLayoutDragUpdate: (globalPosition, widget) {
+                            model.tabData[model.currentTabIndex].tabGrid
+                                .addDragInWidget(widget, globalPosition);
+                          },
+                          onLayoutDragEnd: (widget) {
+                            model.tabData[model.currentTabIndex].tabGrid
+                                .placeDragInWidget(widget);
+                          },
+                          onClose: () => setState(
+                            () => model.addWidgetDialogVisible = false,
                           ),
-                        );
-                      });
-                    },
-                    tabData: model.tabData,
+                        ),
+                    ],
                   ),
-                  if (model.addWidgetDialogVisible)
-                    AddWidgetDialog(
-                      ntConnection: model.ntConnection,
-                      preferences: model.preferences,
-                      grid: model.tabData[model.currentTabIndex].tabGrid,
-                      gridIndex: model.currentTabIndex,
-                      onNTDragUpdate: (globalPosition, widget) {
-                        model.tabData[model.currentTabIndex].tabGrid
-                            .addDragInWidget(widget, globalPosition);
-                      },
-                      onNTDragEnd: (widget) {
-                        model.tabData[model.currentTabIndex].tabGrid
-                            .placeDragInWidget(widget);
-                      },
-                      onLayoutDragUpdate: (globalPosition, widget) {
-                        model.tabData[model.currentTabIndex].tabGrid
-                            .addDragInWidget(widget, globalPosition);
-                      },
-                      onLayoutDragEnd: (widget) {
-                        model.tabData[model.currentTabIndex].tabGrid
-                            .placeDragInWidget(widget);
-                      },
-                      onClose: () =>
-                          setState(() => model.addWidgetDialogVisible = false),
-                    ),
+                  if (_purpleLogOpened)
+                    PurpleLogPage(preferences: preferences)
+                  else
+                    const SizedBox.shrink(),
                 ],
               ),
             ),

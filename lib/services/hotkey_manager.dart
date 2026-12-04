@@ -42,6 +42,10 @@ class HotKeyManager {
   static final HotKeyManager instance = HotKeyManager._();
 
   bool _initialized = false;
+
+  /// When false, no hotkey fires (e.g. while typing in the purpleLog page).
+  bool enabled = true;
+
   final List<HotKey> _hotKeyList = [];
   final Map<String, HotKeyCallback> _callbackMap = {};
 
@@ -80,6 +84,7 @@ class HotKeyManager {
   }
 
   bool _handleRawKeyEvent(KeyEvent value) {
+    if (!enabled) return false;
     if (value is KeyUpEvent) {
       if (value is KeyRepeatEvent) return false;
       int modifierCount = _getNumberModifiersPressed();

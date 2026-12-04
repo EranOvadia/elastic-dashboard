@@ -2202,4 +2202,74 @@ void main() {
       expect(notificationIcon, findsOneWidget);
     });
   });
+
+  group('[purpleLog]:', () {
+    final purpleLogButton = find.widgetWithText(MenuItemButton, 'purpleLog');
+    final dashboardButton = find.widgetWithText(MenuItemButton, 'Dashboard');
+    final addWidgetButton = find.widgetWithText(MenuItemButton, 'Add Widget');
+    final exePrompt = find.text('Where is purpleLog.exe?');
+
+    testWidgets('Switches between the dashboard and purpleLog', (
+      widgetTester,
+    ) async {
+      await pumpDashboardPage(widgetTester, preferences);
+
+      expect(purpleLogButton, findsOneWidget);
+      expect(find.byType(EditableTabBar), findsOneWidget);
+      expect(exePrompt, findsNothing);
+      expect(hotKeyManager.enabled, isTrue);
+
+      await widgetTester.tap(purpleLogButton);
+      await widgetTester.pumpAndSettle();
+
+      // No purpleLog.exe is set up in tests, so the page asks for it
+      expect(exePrompt, findsOneWidget);
+      expect(dashboardButton, findsOneWidget);
+      expect(
+        widgetTester.widget<MenuItemButton>(addWidgetButton).onPressed,
+        isNull,
+      );
+      expect(hotKeyManager.enabled, isFalse);
+
+      await widgetTester.tap(dashboardButton);
+      await widgetTester.pumpAndSettle();
+
+      expect(purpleLogButton, findsOneWidget);
+      expect(
+        widgetTester.widget<MenuItemButton>(addWidgetButton).onPressed,
+        isNotNull,
+      );
+      expect(hotKeyManager.enabled, isTrue);
+    });
+
+    testWidgets('Shortcuts are ignored while purpleLog is open', (
+      widgetTester,
+    ) async {
+      await pumpDashboardPage(widgetTester, preferences);
+
+      final tabBar = widgetTester.widget<EditableTabBar>(
+        find.byType(EditableTabBar),
+      );
+      expect(tabBar.currentIndex, 0);
+
+      await widgetTester.tap(purpleLogButton);
+      await widgetTester.pumpAndSettle();
+
+      // Ctrl + Tab would move to the next dashboard tab
+      await widgetTester.sendKeyDownEvent(LogicalKeyboardKey.control);
+      await widgetTester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await widgetTester.sendKeyUpEvent(LogicalKeyboardKey.control);
+      await widgetTester.pumpAndSettle();
+
+      await widgetTester.tap(dashboardButton);
+      await widgetTester.pumpAndSettle();
+
+      expect(
+        widgetTester
+            .widget<EditableTabBar>(find.byType(EditableTabBar))
+            .currentIndex,
+        0,
+      );
+    });
+  });
 }

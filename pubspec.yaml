@@ -10,6 +10,7 @@ dependencies:
   animations: ^2.1.1
   collection: ^1.19.1
   decimal: ^3.2.4
+  desktop_drop: ^0.8.0
   dot_cast: ^1.2.0
   dropdown_button2: ^2.3.9
   elegant_notification: ^2.5.1
@@ -58,6 +59,7 @@ dependencies:
   visibility_detector: ^0.4.0+2
   web: ^1.1.1
   web_socket_channel: ^3.0.3
+  webview_windows: ^0.4.0
   window_manager: ^0.5.2
 
 dev_dependencies:
