@@ -21,6 +21,7 @@ import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/dropdown_choose
 import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/encoder_widget.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/field_widget.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/gyro.dart';
+import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/half_field_widget.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/motor_controller.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/network_alerts.dart';
 import 'package:elastic_dashboard/widgets/nt_widgets/multi_topic/pid_controller.dart';
@@ -281,6 +282,17 @@ class NTWidgetRegistry {
       fromJson: FieldWidgetModel.fromJson,
       minWidth: _normalSize * 2,
       minHeight: _normalSize * 2,
+      defaultWidth: 2,
+      defaultHeight: 2,
+    );
+
+    registerMultiTopic(
+      name: HalfFieldWidget.widgetType,
+      model: HalfFieldWidgetModel.new,
+      widget: HalfFieldWidget.new,
+      fromJson: HalfFieldWidgetModel.fromJson,
+      minWidth: _normalSize,
+      minHeight: _normalSize,
       defaultWidth: 2,
       defaultHeight: 2,
     );
